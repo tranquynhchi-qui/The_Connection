@@ -3,39 +3,46 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- links :D -->
+    <meta name="description" content="The Connection — An interactive generative p5.js experience exploring SDG 10: Reduced Inequalities.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Space+Mono:wght@400;700&display=swap">
     <link rel="stylesheet" href="style.css">
+    <script>
+      try {
+        if (sessionStorage.getItem("experience") === "true") document.documentElement.classList.add("resume");
+      } catch {}
+    </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js" defer></script>
     <script src="script.js" defer></script>
     <title>The Connection</title>
 </head>
 <body>
     <main class="frame">
-        <!-- Landing page :D-->
+        <!-- Landing page -->
         <section id="landing" class="screen" aria-labelledby="landing-title">
             <h1 id="landing-title">The Connection</h1>
-            
+
             <button id="start" class="triangle" type="button" aria-label="Start application">
                 <span aria-hidden="true"></span>
             </button>
         </section>
-        <!-- Instruction page :D -->
-        <section id="instruction" class="screen instruction hidden" aria-label="Preparing experience">
-            <h1>Touch - Connect</h1>
-        </section>
 
-        <!-- Information from step 2 :D -->
+        <!-- Project information panel -->
         <button id="info" class="info" type="button" aria-controls="panel" aria-expanded="false" aria-label="Open project information">i</button>
+
         <aside id="panel" class="panel" aria-hidden="true">
-            <button id="close" class="close" type="button" aria-label="Close project information">×</button>
-                <div class="content">
+            <button id="close" class="close" type="button" aria-label="Close project information">&times;</button>
+            <div class="content info-content">
                 <h2>Project Information</h2>
                 <dl class="project-details">
-                    <dt><b><u>Name:</u></b></dt>
+                    <dt>Name:</dt>
                     <dd>Tran Quynh Chi</dd>
-                    <dt><b><u>Group Name:</u></b></dt>
+
+                    <dt>Group Name:</dt>
                     <dd>UNA ULA</dd>
-                    <dt><b><u>Group Members:</u></b></dt>
+
+                    <dt>Group Members:</dt>
                     <dd>
                         <ul>
                             <li>Tran Quynh Chi - s4075373</li>
@@ -43,32 +50,39 @@
                             <li>Le Hai Anh - s4071872</li>
                         </ul>
                     </dd>
-                    <dt><b><u>Course/Course Name/Time</u></b></dt>
-                    <dd>COMM2754 - Digital Media Specialisation 1 - Semester C 2026</dd>
-                    <dt><b><u>Complete Affiliation</u></b></dt>
-                    <dd>RMIT University Vietnam, Saigon South Campus<br>School of Communication and Design, Digital Media Program</dd>
-                    <dt><dt><b><u>Current Date:</u></b></dt></dt>
-                    <dd>November 20, 2026</dd>
-                    <!-- Choosen SDG and Quote and other information :D -->
-                    <dt><b><u>SDG 10:</u></b></dt>
-                    <dd>Reduced Inequalities – "Reduced Inequalities within and among countries"</dd>
-                </dl>
 
-                 <dt><b><u>Quote:</u></b></dt>
-                   <dd>"For us to uphold the basic promise of the Agenda - to leave no one behind - <b>we must reach those furthest behind first.</b>"</dd> 
-                <dt><b><u>Author:</u></b></dt>
-                <dd>Jan Eliasson, Deputy Secretary-General of the United Nations</dd>
-                <dt><b><u>Publication</u></b></dt>
-                <dd> Speaking at the ECOSOC Special Meeting on Inequality, New York, 30 March 2016</p>
-                <dt><b><u>Connected Paragraph:</u></b></dt>
-                <dd> Jan Eliasson's quote directly addresses inequality and emphasizes the importance of leaving no one behind, especially those facing the greatest disadvantages. Equality means having equal opportunities, being included in social and economic life, and having access to resources, which are still lacking in many communities.</dd>
-                <p></p>
-                <dd>This is directly relevant to SDG 10, as it aims to support disadvantaged groups in society, bring people closer together, and reduce inequality. Inequality can exist anywhere and affect anyone, regardless of race, ethnicity, or background. In order to take action against this issue, people must first acknowledge and understand these situations, prioritize those who need support the most, and bring opportunities closer to them.</dd>
-                <p></p>
-                <dd> Individuals need to start with themselves by spreading awareness, offering a helping hand, and actively seeking information about social issues. Treat others with dignity and respect, and be willing to change your mindset. Only then can we, as a community, work together to support others and take bigger actions, such as organizing events, providing community facilities, and more. Inequality can start with the smallest detail and can be changed with the smallest action—be the change today.</dd>
-                <dt><b><u>Call to action</u></b></dt>
-                <dd>Call to action:Spread awareness to your close ones and inspire others to do the same.</dd>
-                </div>
+                    <dt>Course/Course Name/Time:</dt>
+                    <dd>COMM2754 - Digital Media Specialisation 1 - Semester C 2026</dd>
+
+                    <dt>Complete Affiliation:</dt>
+                    <dd>RMIT University Vietnam, Saigon South Campus<br>School of Communication and Design, Digital Media Program</dd>
+
+                    <dt>Current Date:</dt>
+                    <dd>November 20, 2026</dd>
+
+                    <dt>SDG 10:</dt>
+                    <dd>Reduced Inequalities – "Reduced Inequalities within and among countries"</dd>
+
+                    <dt>Quote:</dt>
+                    <dd>"For us to uphold the basic promise of the Agenda - to leave no one behind - <strong>we must reach those furthest behind first.</strong>"</dd>
+
+                    <dt>Author:</dt>
+                    <dd>Jan Eliasson, Deputy Secretary-General of the United Nations</dd>
+
+                    <dt>Publication:</dt>
+                    <dd>Speaking at the ECOSOC Special Meeting on Inequality, New York, 30 March 2016</dd>
+
+                    <dt>Connected Paragraph:</dt>
+                    <dd>
+                        <p>Jan Eliasson's quote directly addresses inequality and emphasizes the importance of leaving no one behind, especially those facing the greatest disadvantages. Equality means having equal opportunities, being included in social and economic life, and having access to resources, which are still lacking in many communities.</p>
+                        <p>This is directly relevant to SDG 10, as it aims to support disadvantaged groups in society, bring people closer together, and reduce inequality. Inequality can exist anywhere and affect anyone, regardless of race, ethnicity, or background. In order to take action against this issue, people must first acknowledge and understand these situations, prioritize those who need support the most, and bring opportunities closer to them.</p>
+                        <p>Individuals need to start with themselves by spreading awareness, offering a helping hand, and actively seeking information about social issues. Treat others with dignity and respect, and be willing to change your mindset. Only then can we, as a community, work together to support others and take bigger actions, such as organizing events, providing community facilities, and more. Inequality can start with the smallest detail and can be changed with the smallest action—be the change today.</p>
+                    </dd>
+
+                    <dt>Call to action:</dt>
+                    <dd>Share educational resources, discuss local inequalities, and encourage inclusive behaviors in everyday life.  </dd>
+                </dl>
+            </div>
         </aside>
     </main>
 </body>
