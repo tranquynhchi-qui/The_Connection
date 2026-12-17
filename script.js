@@ -1,50 +1,34 @@
-if(sessionStorage.getItem("experience") === "true"){
-  document.documentElement.classList.add("resume");
-}
+// The Connection
 
-//basic settings
-const WIDTH = 1920;
-const HEIGHT = 1080;
-const TOTAL = 280;
-const GROUP_SIZE = 5;
-const GROUPS = 2;
-const ACTIVE = GROUP_SIZE * GROUPS;
-const CLUMPS = 4;
-const CLUMP_SIZE = 12;
-const RANGE = 18;
-const CLICK = 220;
-const FORCE = 0.65;
-const SPEED = 1.5;
-const BLOCKS = 24;
-const MARKS = 110;
+const store = (k, v) => {
+  try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v); }
+  catch { return null; }
+};
+if (store("experience") === "true") document.documentElement.classList.add("resume");
+
+// Settings
+
+const TOTAL = 84, GROUP_SIZE = 8, GROUPS = 3, ACTIVE = GROUP_SIZE * GROUPS;
+const CLUMPS = 5, CLUMP_SIZE = 8, RANGE = 88, RANGE_SQ = RANGE * RANGE;
+const BREAK_DIST = 340, BREAK_DIST_SQ = BREAK_DIST * BREAK_DIST;
+const CLICK = 180, CLICK_SQ = CLICK * CLICK, FORCE = 2.6;
+const SPEED = 7, SPEED_SQ = SPEED * SPEED;
 const QUOTE_TIME = 100;
-const FADE = 1000;
-const WAIT = 1000;
-const QUIET = 0.7;
-const LOUD = 1;
-const TOUCH = 0.3;
-const MARGIN = 80;
-const PADDING = 12;
-const BACKGROUND = "#0c0f19";
+const FADE = 1000, WAIT = 1000, QUIET = 0.7, LOUD = 1, TOUCH = 0.3, TOUCH_COOLDOWN = 90;
+const MARGIN = 80, PADDING = 12, TAU = Math.PI * 2;
+const SHAPES = ["circle", "square", "triangle"];
+const FORMATIONS = ["web", "transit", "tree", "spiral", "clusters"];
+const BG_BEIGE = "#FFFAEA";
+const BG_BLACK = "#10100F";
+const BG_BLACK_RGB = [16, 16, 15];
+const BG_BEIGE_RGB = [255, 250, 234];
+const MUTED_MID = [128, 126, 121];
+const ELEMENT_COLORS = [
+  [255, 95, 1],
+  [75, 34, 100],
+  [0, 89, 34]
+];
 
-//data
-
-let particles = [];
-let links = [];
-let ripples = [];
-let blocks = [];
-let palette;
-let font;
-let size;
-let colour;
-let effect;
-let quote;
-let quoteGlitch;
-let quoteX;
-let quoteY;
-let experienceStarted = false;
-let transitionTimer;
-//generative quotes
 const quotes = [
   "- --- / .-.. . .- ...- . / -. --- / --- -. . / -... . .... .. -. -..",
   ".-- . / -- ..- ... - / .-. . .- -.-. .... / - .... --- ... . / ..-. ..- .-. - .... . ... - / -... . .... .. -. -.. / ..-. .. .-. ... -",
@@ -53,600 +37,1040 @@ const quotes = [
   "01110100 01101111 00100000 01101100 01100101 01100001 01110110 01100101 00100000 01101110 01101111 00100000 01101111 01101110 01100101 00100000 01100010 01100101 01101000 01101001 01101110 01100100",
   "01110111 01100101 00100000 01101101 01110101 01110011 01110100 00100000 01110010 01100101 01100001 01100011 01101000 00100000 01110100 01101000 01101111 01110011 01100101 00100000 01100110 01110101 01110010 01110100 01101000 01100101 01110011 01110100 00100000 01100010 01100101 01101000 01101001 01101110 01100100 00100000 01100110 01101001 01110010 01110011 01110100"
 ];
-//generative fonts
-const fonts = [
-  "Arial", "Verdana", "Georgia", "Courier New",
-  "Trebuchet MS", "Times New Roman", "Helvetica"
-];
-//generative colors
-const palettes = [
-  ["#ff5078", "#ffc846", "#ff78dc"],
-  ["#32b4ff", "#64ffc8", "#b4dcff"],
-  ["#ff6464", "#64ffb4", "#ffff64"],
-  ["#b464ff", "#ff78b4", "#78ffff"]
-];
-//audios
-const touchSound = new Audio("../designed-sounds/particles touch.wav");
-touchSound.preload = "auto";
-touchSound.volume = TOUCH;
-const mouseSound = new Audio("../designed-sounds/mouse.wav");
-mouseSound.preload = "auto";
-const ambiences = [
-  "../designed-sounds/ambience 1.wav",
-  "../designed-sounds/ambience 2.wav",
-  "../designed-sounds/ambience 3.wav",
-  "../designed-sounds/ambience 4.wav",
-  "../designed-sounds/ambience 5.wav",
-  "../designed-sounds/ambience 6.wav"
-];
-const ambience = new Audio(chooseAmbience());
-ambience.loop = true;
-ambience.preload = "auto";
-if(ambience.src.includes("ambience%205.wav") || ambience.src.includes("ambience 5.wav")) ambience.volume = 0.4;
-else if(ambience.src.includes("ambience%206.wav") || ambience.src.includes("ambience 6.wav")) ambience.volume = 0.2;
-else ambience.volume = QUIET;
-ambience.load();
+const fonts = ["Arial", "Verdana", "Georgia", "Courier New", "Trebuchet MS", "Times New Roman", "Helvetica"];
+
+let particles = [], links = [], grid;
+let paletteRgb = ELEMENT_COLORS, desatPaletteCss = [];
+let font, size, colour, quote, quoteX, quoteY;
+let formation = "clusters", shapeClock = 0, rightBgFade = 0, connectGrowth = 0, allAligned = false, alignProgress = 0, alignCellStep = 100;
+let experienceStarted = false, lastTouchAt = 0;
+
+function rnd(a, b) { return b === undefined ? Math.random() * a : a + Math.random() * (b - a); }
+function distSq(ax, ay, bx, by) { return (ax - bx) * (ax - bx) + (ay - by) * (ay - by); }
+function toRgba(rgb, a) { return `rgba(${rgb[0] | 0},${rgb[1] | 0},${rgb[2] | 0},${a.toFixed(3)})`; }
+function randomRgb() { return paletteRgb[(Math.random() * paletteRgb.length) | 0]; }
+function clamp(v, max) { return v < 0 ? 0 : v > max ? max : v; }
+function gridMargin() { return windowWidth > 1100 ? MARGIN : windowWidth > 700 ? 32 : 16; }
+function applyDensity() { pixelDensity(windowWidth <= 1100 ? Math.min(displayDensity(), 2) : 1); }
+function updateDesatColors() {
+  desatPaletteCss = ELEMENT_COLORS.map(rgb =>
+    toRgba([rgb[0] * 0.36 + MUTED_MID[0] * 0.64, rgb[1] * 0.36 + MUTED_MID[1] * 0.64, rgb[2] * 0.36 + MUTED_MID[2] * 0.64], 0.54)
+  );
+}
+updateDesatColors();
+
+// Audio & UI
+
+const ambiences = [1, 2, 3, 4, 5, 6].map(n => `../designed-sounds/ambience ${n}.wav`);
+const ambChoices = ambiences.filter(f => f !== store("ambience"));
+const ambSrc = ambChoices[(Math.random() * ambChoices.length) | 0];
+store("ambience", ambSrc);
+
+function makeAudio(src, loop = false, volume = 1, poolSize = 1) {
+  const s = { pool: [], idx: 0, ok: true };
+  s.pool = Array.from({ length: poolSize }, () => {
+    const a = new Audio(src);
+    a.loop = loop;
+    a.preload = "auto";
+    a.volume = volume;
+    a.addEventListener("error", () => { s.ok = false; }, { once: true });
+    return a;
+  });
+  s.audio = s.pool[0];
+  return s;
+}
+
+const touchSfx = makeAudio("../designed-sounds/particles touch.wav", false, TOUCH, 4);
+const mouseSfx = makeAudio("../designed-sounds/mouse.wav", false, 1);
+const ambience = makeAudio(ambSrc, true, QUIET);
 let ambienceReady = false;
 
-function chooseAmbience(){
-  let last = sessionStorage.getItem("ambience");
-  let choices = ambiences.filter(file => file !== last);
-  let file = choices[Math.floor(Math.random() * choices.length)];
-  sessionStorage.setItem("ambience", file);
-  return file;
+const setAmbience = vol => {
+  ambience.audio.volume = ambSrc.includes("5.wav") ? 0.4 : ambSrc.includes("6.wav") ? 0.2 : vol;
+};
+setAmbience(QUIET);
+
+function playSfx(s, cooldown = 0) {
+  if (!s.ok) return;
+  if (cooldown) {
+    const now = performance.now();
+    if (now - lastTouchAt < cooldown) return;
+    lastTouchAt = now;
+  }
+  const a = s.pool[s.idx];
+  s.idx = (s.idx + 1) % s.pool.length;
+  try { a.currentTime = 0; } catch {}
+  a.play()?.catch(err => { if (err?.name === "NotSupportedError") s.ok = false; });
 }
-//ui(?)
-function init(){
-  let landing = document.getElementById("landing");
-  let instruction = document.getElementById("instruction");
-  let info = document.getElementById("info");
-  let panel = document.getElementById("panel");
-  landing.style.background = "#0c0f19c7";
-  landing.style.position = "fixed";
-  landing.style.inset = "0";
-  landing.style.width = "100vw";
-  landing.style.height = "100vh";
-  landing.style.margin = "0";
-  landing.style.transition = "none";
-  instruction.style.background = "#0c0f19c7";
-  instruction.style.position = "fixed";
-  instruction.style.inset = "0";
-  instruction.style.width = "100vw";
-  instruction.style.height = "100vh";
-  instruction.style.margin = "0";
-  instruction.style.transition = `opacity ${FADE}ms ease, visibility ${FADE}ms ease`;
-  ["pointerdown", "touchstart", "keydown", "click"]
-    .forEach(event => document.addEventListener(event, resumeAmbience, {once: true}));
+
+function playAmbience() {
+  if (!ambience.ok || (ambienceReady && !ambience.audio.paused)) return;
+  ambience.audio.play()?.then(() => { ambienceReady = true; }).catch(() => { ambienceReady = false; });
+}
+
+function resumeAmbience() {
+  if (!ambience.ok || (ambienceReady && !ambience.audio.paused)) return;
+  setAmbience(store("experience") === "true" || experienceStarted ? LOUD : QUIET);
   playAmbience();
-  document.getElementById("start").onclick = () => {
-    playMouseSound();
-    sessionStorage.setItem("experience", "true");
-    setAmbience(QUIET);
-    playAmbience();
-    landing.classList.add("hidden");
-    instruction.classList.remove("hidden");
-    clearTimeout(transitionTimer);
-    transitionTimer = setTimeout(() => {
-      instruction.classList.add("hidden");
-      experienceStarted = true;
-      setAmbience(LOUD);
-    }, FADE + WAIT);
-  };
-  info.onclick = () => {
-    playMouseSound();
-    toggle(panel, info, !panel.classList.contains("open"));
-  };
-  info.ondblclick = () => toggle(panel, info, false);
-  panel.ondblclick = () => toggle(panel, info, false);
-  document.getElementById("close").onclick = () => toggle(panel, info, false);
-  if(sessionStorage.getItem("experience") === "true"){
+}
+
+ambience.audio.addEventListener("canplay", playAmbience, { once: true });
+window.addEventListener("pageshow", resumeAmbience);
+
+function togglePanel(panel, btn, open) {
+  panel.classList.toggle("open", open);
+  panel.setAttribute("aria-hidden", String(!open));
+  btn.setAttribute("aria-expanded", String(open));
+}
+
+function initUI() {
+  const el = id => document.getElementById(id);
+  const landing = el("landing"), info = el("info"), panel = el("panel"), start = el("start"), close = el("close");
+
+  ["pointerdown", "pointerup", "mousedown", "touchstart", "keydown", "click"].forEach(ev =>
+    document.addEventListener(ev, resumeAmbience)
+  );
+
+  // Standalone editor mode.
+  if (!landing || !start) {
     experienceStarted = true;
-    landing.classList.add("hidden");
-    instruction.classList.add("hidden");
     setAmbience(LOUD);
     playAmbience();
-  }else{
+    return;
+  }
+
+  start.onclick = () => {
+    playSfx(mouseSfx);
+    store("experience", "true");
+    landing.classList.add("hidden");
+    experienceStarted = true;
+    shapeClock = 0;
+    setAmbience(LOUD);
+    playAmbience();
+  };
+
+  if (info && panel) {
+    info.onclick = () => { playSfx(mouseSfx); togglePanel(panel, info, !panel.classList.contains("open")); };
+    info.ondblclick = panel.ondblclick = () => togglePanel(panel, info, false);
+    if (close) close.onclick = () => togglePanel(panel, info, false);
+  }
+
+  if (store("experience") === "true") {
+    experienceStarted = true;
+    landing.classList.add("hidden");
+    setAmbience(LOUD);
+  } else {
     landing.classList.add("ready");
   }
-}
-//interaction/function for sounds
-function toggle(panel, button, open){
-  panel.classList.toggle("open", open);
-  panel.setAttribute("aria-hidden", !open);
-  button.setAttribute("aria-expanded", open);
-}
-
-function playTouchSound(){
-  if(!experienceStarted) return;
-  touchSound.currentTime = 0;
-  let playback = touchSound.play();
-  if(playback){
-    playback.catch(error => console.warn("Unable to play particle connection sound.", error));
-  }
-}
-
-function playMouseSound(){
-  mouseSound.currentTime = 0;
-  let playback = mouseSound.play();
-  if(playback){
-    playback.catch(error => console.warn("Unable to play button sound.", error));
-  }
-}
-
-function playAmbience(){
-  if(ambienceReady && !ambience.paused) return;
-  let playback = ambience.play();
-  if(playback){
-    playback.then(() => {
-      ambienceReady = true;
-    }).catch(error => {
-      ambienceReady = false;
-      console.warn("Unable to play selected ambience.", error);
-    });
-  }
-}
-
-function resumeAmbience(){
-  if(ambienceReady) return;
-  setAmbience(sessionStorage.getItem("experience") === "true" ? LOUD : QUIET);
   playAmbience();
 }
 
-function setAmbience(volume){
-  if(ambience.src.includes("ambience%205.wav") || ambience.src.includes("ambience 5.wav")) ambience.volume = 0.4;
-  else if(ambience.src.includes("ambience%206.wav") || ambience.src.includes("ambience 6.wav")) ambience.volume = 0.2;
-  else ambience.volume = volume;
+document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", initUI, { once: true }) : initUI();
+
+// Grid
+
+class SpatialGrid {
+  constructor(cellSize) {
+    this.inv = 1 / cellSize;
+    this.cols = this.rows = 0;
+    this.buckets = [];
+    this.used = [];
+  }
+
+  rebuild(items, w, h) {
+    for (let i = 0; i < this.used.length; i++) this.buckets[this.used[i]].length = 0;
+    this.used.length = 0;
+    this.cols = Math.max(1, Math.ceil(w * this.inv));
+    this.rows = Math.max(1, Math.ceil(h * this.inv));
+    while (this.buckets.length < this.cols * this.rows) this.buckets.push([]);
+
+    for (let i = 0; i < items.length; i++) {
+      const p = items[i];
+      const idx = clamp((p.pos.y * this.inv) | 0, this.rows - 1) * this.cols + clamp((p.pos.x * this.inv) | 0, this.cols - 1);
+      const b = this.buckets[idx];
+      if (!b.length) this.used.push(idx);
+      b.push(p);
+    }
+  }
+
+  query(p, cb) {
+    const cx = clamp((p.pos.x * this.inv) | 0, this.cols - 1), cy = clamp((p.pos.y * this.inv) | 0, this.rows - 1);
+    const x0 = Math.max(0, cx - 1), x1 = Math.min(this.cols - 1, cx + 1);
+    const y0 = Math.max(0, cy - 1), y1 = Math.min(this.rows - 1, cy + 1);
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0, row = y * this.cols; x <= x1; x++) {
+        const b = this.buckets[row + x];
+        for (let i = 0; i < b.length; i++) cb(p, b[i]);
+      }
+    }
+  }
 }
 
-init();
+// Setup
 
-// ============================================================
-// SETUP
-// ============================================================
-
-function setup(){
-  createCanvas(deviceWidth(), deviceHeight());
-  choose();
+function setup() {
+  applyDensity();
+  createCanvas(windowWidth, windowHeight);
+  strokeCap(ROUND);
+  grid = new SpatialGrid(RANGE + 10);
+  chooseTheme();
   makeParticles();
-  makeBlocks();
+  document.addEventListener("fullscreenchange", () => setTimeout(windowResized, 50));
 }
 
-function deviceWidth(){
-  return windowWidth <= 1100 ? windowWidth : WIDTH;
+function windowResized() {
+  applyDensity();
+  resizeCanvas(windowWidth, windowHeight);
+  if (allAligned) assignAlignedGrid(false);
+  else for (let i = 0; i < particles.length; i++) particles[i].bounce();
 }
 
-function deviceHeight(){
-  return windowWidth <= 1100 ? windowHeight : HEIGHT;
+function particleScale() {
+  const raw = 1 + connectGrowth * 0.55;
+  return allAligned ? Math.min(raw, Math.max(0.75, alignCellStep / 68)) : raw;
 }
 
-function windowResized(){
-  resizeCanvas(deviceWidth(), deviceHeight());
-  particles.forEach(particle => particle.bounce());
+function bridgeGridComponents(gridRows, rows, cols) {
+  const parent = Array.from({ length: particles.length }, (_, i) => i);
+  const find = x => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+  const unite = (a, b) => {
+    const ra = find(a), rb = find(b);
+    if (ra !== rb) { parent[ra] = rb; return true; }
+    return false;
+  };
+  for (let i = 0; i < links.length; i++) unite(links[i].a.id, links[i].b.id);
+
+  const addBridge = (a, b) => {
+    a.activate(); b.activate();
+    if (!a.neighbors.has(b.id)) {
+      a.neighbors.add(b.id); b.neighbors.add(a.id);
+      links.push(createLink(a, b, {
+        weightTier: "medium",
+        patternType: "solid",
+        weak: false,
+        pathType: "straight",
+        growDelay: shapeClock,
+        growDur: 40
+      }));
+    }
+  };
+
+  // Collect orthogonal grid neighbor pairs so bridges align cleanly along the grid.
+  const pairs = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const a = gridRows[r][c];
+      if (!a) continue;
+      if (c + 1 < cols && gridRows[r][c + 1]) pairs.push([a, gridRows[r][c + 1]]);
+      if (r + 1 < rows && gridRows[r + 1][c]) pairs.push([a, gridRows[r + 1][c]]);
+    }
+  }
+  // Shuffle pairs lightly so bridging links distribute organically across the grid.
+  for (let i = pairs.length - 1; i > 0; i--) {
+    const j = (Math.random() * (i + 1)) | 0;
+    [pairs[i], pairs[j]] = [pairs[j], pairs[i]];
+  }
+
+  for (let i = 0; i < pairs.length; i++) {
+    const [a, b] = pairs[i];
+    if (unite(a.id, b.id)) addBridge(a, b);
+  }
+
+  // Guarantee every single particle has at least 2 visible orthogonal grid connections at the end.
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const a = gridRows[r][c];
+      if (!a) continue;
+      const adj = [];
+      if (c + 1 < cols && gridRows[r][c + 1]) adj.push(gridRows[r][c + 1]);
+      if (r + 1 < rows && gridRows[r + 1][c]) adj.push(gridRows[r + 1][c]);
+      if (c - 1 >= 0 && gridRows[r][c - 1]) adj.push(gridRows[r][c - 1]);
+      if (r - 1 >= 0 && gridRows[r - 1][c]) adj.push(gridRows[r - 1][c]);
+      let adjLinks = 0;
+      for (let k = 0; k < adj.length; k++) if (a.neighbors.has(adj[k].id)) adjLinks++;
+      for (let k = 0; k < adj.length && adjLinks < 2; k++) {
+        if (!a.neighbors.has(adj[k].id)) { addBridge(a, adj[k]); adjLinks++; }
+      }
+    }
+  }
 }
 
-function choose(){
-  palette = random(palettes);
+function assignAlignedGrid(bridgeNetwork = false) {
+  const gm = gridMargin();
+  const padX = Math.max(48, width * 0.06);
+  const padY = Math.max(48, height * 0.075);
+  const left = gm + padX, right = Math.max(left + 40, width - gm - padX);
+  const top = gm + padY, bottom = Math.max(top + 40, height - gm - padY);
+  const innerW = right - left, innerH = bottom - top;
+
+  let cols = 12, rows = 7;
+  if (innerW >= innerH * 1.9) { cols = 14; rows = 6; }
+  else if (innerW >= innerH) { cols = 12; rows = 7; }
+  else if (innerH >= innerW * 1.9) { cols = 6; rows = 14; }
+  else { cols = 7; rows = 12; }
+
+  const stepX = cols > 1 ? innerW / (cols - 1) : 0;
+  const stepY = rows > 1 ? innerH / (rows - 1) : 0;
+  alignCellStep = Math.min(stepX || innerW, stepY || innerH);
+
+  const byY = particles.slice().sort((a, b) => a.pos.y - b.pos.y);
+  const gridRows = [];
+  for (let r = 0; r < rows; r++) {
+    const rowSlice = byY.slice(r * cols, (r + 1) * cols).sort((a, b) => a.pos.x - b.pos.x);
+    gridRows.push(rowSlice);
+    for (let c = 0; c < rowSlice.length; c++) {
+      const p = rowSlice[c];
+      p.targetX = cols > 1 ? left + c * stepX : (left + right) * 0.5;
+      p.targetY = rows > 1 ? top + r * stepY : (top + bottom) * 0.5;
+      p.crossing = false;
+      p.side = p.targetX < width * 0.5 ? 0 : 1;
+      p.rot = ((p.rot % TAU) + TAU) % TAU;
+      if (p.rot > Math.PI) p.rot -= TAU;
+    }
+  }
+  if (bridgeNetwork) bridgeGridComponents(gridRows, rows, cols);
+}
+
+function chooseTheme() {
+  paletteRgb = ELEMENT_COLORS;
+  updateDesatColors();
   font = random(fonts);
   chooseQuote();
 }
 
-function chooseQuote(){
+function chooseQuote() {
   quote = random(quotes);
-  size = random(40, 70);
-  colour = paint(20);
-  quoteGlitch = paint(20);
-  effect = floor(random(4));
-  quoteX = random(width * 0.2, width * 0.8);
-  quoteY = random(height * 0.2, height * 0.8);
+  size = rnd(40, 70);
+  const r1 = randomRgb();
+  colour = color(r1[0], r1[1], r1[2], 24);
+  quoteX = rnd(width * 0.2, width * 0.8);
+  quoteY = rnd(height * 0.2, height * 0.8);
 }
 
-function makeParticles(){
-  for(let i = 0; i < TOTAL; i++){
-    let active = i < ACTIVE;
-    particles.push(new Particle(active));
+function makeParticles() {
+  const fChoices = FORMATIONS.filter(f => f !== store("formation"));
+  formation = fChoices[(Math.random() * fChoices.length) | 0];
+  store("formation", formation);
+  shapeClock = 0;
+  rightBgFade = 0;
+  connectGrowth = 0;
+  allAligned = false;
+  alignProgress = 0;
+
+  particles = Array.from({ length: TOTAL }, (_, i) => new Particle(i < ACTIVE, i));
+  links = [];
+
+  const showcase = [
+    ["thick","straight","solid",0,0], ["thin","straight","solid",0,0],
+    ["thick","straight","dotted",0,0], ["thin","straight","dotted",0,0],
+    ["thick","straight","broken",0,0], ["thin","straight","broken",0,0],
+    ["medium","straight","solid",0,0], ["medium","straight","dotted",0,0],
+    ["thin","straight","solid",1,0], ["thick","straight","broken",1,0],
+    ["thick","straight","solid",1,1], ["thick","straight","broken",0,1],
+    ["medium","straight","solid",0,1], ["thin","straight","dotted",1,1]
+  ];
+  let idx = 0;
+  const cx = width * 0.25, cy = height * 0.5;
+  const usable = Math.min(width * 0.5 - gridMargin() * 0.7, height - gridMargin() * 2);
+
+  const placeNode = (i, x, y, speed = 0.06, group = 0, revealAt = 0) => {
+    const p = particles[i], va = rnd(TAU), vs = rnd(speed * 0.5, speed);
+    p.side = 0;
+    p.crossing = false;
+    p.initialGroup = group;
+    p.revealAt = revealAt;
+    p.activate();
+    p.pos.set(x, y);
+    p.bounce();
+    p.prevX = p.pos.x; p.prevY = p.pos.y;
+    p.vel.set(Math.cos(va) * vs, Math.sin(va) * vs);
+  };
+
+  const addEdge = (a, b, extra = null) => {
+    if (a.neighbors.has(b.id) || distSq(a.pos.x, a.pos.y, b.pos.x, b.pos.y) > BREAK_DIST_SQ * 0.92) return;
+    const [weightTier, pathType, patternType, weak, combo] = showcase[idx++ % showcase.length];
+    a.activate(); b.activate();
+    a.neighbors.add(b.id); b.neighbors.add(a.id);
+    a.maxDegree = Math.max(a.maxDegree, a.neighbors.size + 2);
+    b.maxDegree = Math.max(b.maxDegree, b.neighbors.size + 2);
+    links.push(createLink(a, b, {
+      weightTier: extra?.weightTier || weightTier,
+      pathType: extra?.pathType || pathType,
+      patternType: extra?.patternType || patternType,
+      weak: typeof extra?.weak === "boolean" ? extra.weak : !!weak,
+      combo: typeof extra?.combo === "boolean" ? extra.combo : !!combo,
+      flow: !!extra?.flow,
+      growDelay: extra?.growDelay || 0,
+      growDur: extra?.growDur || 0
+    }));
+  };
+
+  if (formation === "web") {
+    // Radial spider web on the beige side.
+    const unit = Math.min(200, Math.max(70, usable * 0.42)), spin = rnd(TAU);
+    const rings = [[0, 1, 0], [1, 5, unit * 0.36], [6, 8, unit * 0.7], [14, 10, unit]];
+    for (const [start, count, r] of rings) {
+      for (let k = 0; k < count; k++) {
+        const a = spin + (TAU * k) / count + (r ? rnd(-0.1, 0.1) : 0);
+        const rad = r ? r + rnd(-unit * 0.04, unit * 0.04) : rnd(0, 6);
+        placeNode(start + k, cx + Math.cos(a) * rad, cy + Math.sin(a) * rad, 0.055);
+      }
+    }
+    for (let k = 0; k < 5; k++) addEdge(particles[0], particles[1 + k], { pathType: "straight" });
+    for (let r = 1; r < rings.length; r++) {
+      const [s, n] = rings[r];
+      for (let k = 0; k < n; k++) addEdge(particles[s + k], particles[s + ((k + 1) % n)]);
+    }
+    for (let k = 0; k < 8; k++) addEdge(particles[1 + ((k * 5 / 8) | 0)], particles[6 + k]);
+    for (let k = 0; k < 10; k++) addEdge(particles[6 + ((k * 8 / 10) | 0)], particles[14 + k]);
+  } else if (formation === "transit") {
+    // Intersecting map lines with animated pulses.
+    const spanX = Math.min(220, Math.max(70, usable * 0.45)), spanY = Math.min(210, Math.max(90, usable * 0.45));
+    const lines = [
+      Array.from({ length: 8 }, (_, k) => {
+        const t = k / 7 - 0.5;
+        return [cx + t * spanX * 1.8, cy + (k < 3 ? -0.22 : k < 5 ? 0 : 0.22) * spanY + rnd(-8, 8)];
+      }),
+      Array.from({ length: 8 }, (_, k) => {
+        const t = k / 7 - 0.5;
+        return [cx + t * spanX * 1.45, cy - t * spanY * 1.55 + rnd(-8, 8)];
+      }),
+      Array.from({ length: 8 }, (_, k) => {
+        const t = k / 7 - 0.5;
+        return [cx + Math.sin(t * 2.4) * spanX * 0.55, cy + t * spanY * 1.85 + rnd(-8, 8)];
+      })
+    ];
+    for (let l = 0; l < 3; l++) {
+      for (let k = 0; k < 8; k++) placeNode(l * 8 + k, lines[l][k][0], lines[l][k][1], 0.05);
+      for (let k = 0; k < 7; k++) addEdge(particles[l * 8 + k], particles[l * 8 + k + 1], { pathType: "straight", flow: true });
+    }
+    addEdge(particles[3], particles[11], { pathType: "straight", flow: true });
+    addEdge(particles[4], particles[19], { pathType: "straight", flow: true });
+    addEdge(particles[12], particles[20], { pathType: "straight", flow: true });
+  } else if (formation === "tree") {
+    // Branching tree growing upward from root.
+    const h = Math.min(320, Math.max(150, usable * 0.7)), step = Math.min(105, h * 0.27);
+    const coords = Array(ACTIVE), treeEdges = [];
+    coords[0] = [cx, cy + h * 0.48, 0];
+    coords[1] = [cx + rnd(-8, 8), cy + h * 0.48 - step, 0];
+    treeEdges.push([0, 1, 0]);
+    let nextId = 2;
+    const branch = (parent, ang, len, depth, count) => {
+      for (let b = 0; b < count && nextId < ACTIVE; b++) {
+        const id = nextId++;
+        const spreadAng = ang + (count === 1 ? rnd(-0.2, 0.2) : (b / (count - 1) - 0.5) * 0.9 + rnd(-0.12, 0.12));
+        const d = len * rnd(0.85, 1.1);
+        coords[id] = [coords[parent][0] + Math.sin(spreadAng) * d, coords[parent][1] - Math.cos(spreadAng) * d, depth];
+        treeEdges.push([parent, id, depth]);
+      }
+    };
+    branch(1, 0, step * 0.9, 1, 3);
+    for (let p = 2; p <= 4; p++) branch(p, (p - 3) * 0.48, step * 0.82, 2, 2);
+    for (let p = 5; p <= 10; p++) branch(p, (p - 7.5) * 0.15, step * 0.74, 3, 2);
+    for (let p = 11; nextId < ACTIVE && p < nextId; p++) branch(p, rnd(-0.6, 0.6), step * 0.62, 4, 1);
+    for (let i = 0; i < ACTIVE; i++) {
+      const [x, y, depth] = coords[i];
+      placeNode(i, x, y, 0.045, 0, depth * 18);
+    }
+    for (const [a, b, depth] of treeEdges) {
+      addEdge(particles[a], particles[b], {
+        weightTier: depth <= 1 ? "thick" : depth === 2 ? "medium" : "thin",
+        growDelay: depth * 18,
+        growDur: 28
+      });
+    }
+  } else if (formation === "spiral") {
+    // Two-arm spiral constellation.
+    const maxR = Math.min(200, Math.max(70, usable * 0.42)), spin = rnd(TAU);
+    for (let arm = 0; arm < 2; arm++) {
+      for (let k = 0; k < 12; k++) {
+        const t = (k + 0.6) / 12, a = spin + arm * Math.PI + t * Math.PI * 2.1, r = t * maxR;
+        placeNode(arm * 12 + k, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0.06);
+      }
+      for (let k = 0; k < 11; k++) {
+        addEdge(particles[arm * 12 + k], particles[arm * 12 + k + 1], { flow: k % 2 === 0 });
+      }
+    }
+    for (let k = 0; k < 5; k++) addEdge(particles[k], particles[12 + k]);
+  } else {
+    // Classic 3 central clusters on the beige side.
+    const spread = Math.min(130, usable * 0.28);
+    const centers = [[-0.08, -0.07], [0.01, 0.09], [0.08, -0.06]].map(([ox, oy]) => ({
+      x: cx + width * ox + rnd(-width * 0.015, width * 0.015),
+      y: cy + height * oy + rnd(-height * 0.025, height * 0.025)
+    }));
+    for (let i = 0; i < ACTIVE; i++) {
+      const g = (i / GROUP_SIZE) | 0, k = i % GROUP_SIZE;
+      const angle = (TAU * k) / GROUP_SIZE + rnd(-0.28, 0.28);
+      const d = k === 0 ? rnd(8, 22) : rnd(spread * 0.35, spread);
+      placeNode(i, centers[g].x + Math.cos(angle) * d, centers[g].y + Math.sin(angle) * d, 0.14, g);
+    }
+    for (let g = 0; g < GROUPS; g++) {
+      const start = g * GROUP_SIZE, hub = particles[start];
+      for (let k = 1; k < GROUP_SIZE; k++) {
+        const n = particles[start + k];
+        const next = particles[start + (k === GROUP_SIZE - 1 ? 1 : k + 1)];
+        const opp = particles[start + (((k + 3) % (GROUP_SIZE - 1)) + 1)];
+        addEdge(n, next);
+        if (k % 2 === 1) addEdge(hub, n);
+        if (k % 3 === 0) addEdge(n, opp);
+      }
+    }
+    for (let g = 0; g < GROUPS - 1; g++) {
+      let bestA, bestB, bestD = BREAK_DIST_SQ * 0.8;
+      const sA = g * GROUP_SIZE, sB = (g + 1) * GROUP_SIZE;
+      for (let i = sA; i < sA + GROUP_SIZE; i++) {
+        for (let j = sB; j < sB + GROUP_SIZE; j++) {
+          const d = distSq(particles[i].pos.x, particles[i].pos.y, particles[j].pos.x, particles[j].pos.y);
+          if (d < bestD) { bestD = d; bestA = particles[i]; bestB = particles[j]; }
+        }
+      }
+      if (bestA && bestB) addEdge(bestA, bestB);
+    }
   }
-  seedInitialGroups();
-  seedLonelyClumps();
-  createInitialLinks();
-}
 
-function seedInitialGroups(){
-  let centers = Array.from({length: GROUPS}, () => randomPoint(150));
-
-  for(let i = 0; i < ACTIVE; i++){
-    let group = floor(i / GROUP_SIZE);
-    let angle = random(TWO_PI);
-    let distance = random(2, RANGE * 0.4);
-    let particle = particles[i];
-    particle.initialGroup = group;
-    particle.pos = p5.Vector.add(
-      centers[group],
-      createVector(cos(angle), sin(angle)).mult(distance)
-    );
-    particle.vel = p5.Vector.random2D().mult(random(0.1, 0.25));
-  }
-}
-
-function seedLonelyClumps(){
+  // Desaturated clumps on the black right side.
   let next = ACTIVE;
-  for(let i = 0; i < CLUMPS && next < TOTAL; i++){
-    let center = randomFarPoint(100, 180);
-    let amount = floor(random(5, CLUMP_SIZE + 1));
-    for(let j = 0; j < amount && next < TOTAL; j++){
-      let particle = particles[next++];
-      let angle = random(TWO_PI);
-      let distance = random(8, 55);
-      particle.pos = p5.Vector.add(
-        center,
-        createVector(cos(angle), sin(angle)).mult(distance)
-      );
+  const rxMin = width * 0.5 + Math.min(70, width * 0.08);
+  const rxMax = Math.max(rxMin + 20, width - Math.min(70, width * 0.08));
+  const ryMin = Math.min(80, height * 0.14), ryMax = Math.max(ryMin + 20, height - ryMin);
+  for (let i = 0; i < CLUMPS && next < TOTAL; i++) {
+    const cx2 = rnd(rxMin, rxMax), cy2 = rnd(ryMin, ryMax);
+    const amt = rnd(5, CLUMP_SIZE + 1) | 0;
+    for (let j = 0; j < amt && next < TOTAL; j++) {
+      const p = particles[next++], a = rnd(TAU), d = rnd(18, 76);
+      p.side = 1;
+      p.pos.set(cx2 + Math.cos(a) * d, cy2 + Math.sin(a) * d);
+      p.bounce();
+      p.prevX = p.pos.x; p.prevY = p.pos.y;
     }
   }
 }
 
-function randomFarPoint(padding, distance){
-  for(let tries = 0; tries < 40; tries++){
-    let point = randomPoint(padding);
-    let far = particles
-      .slice(0, ACTIVE)
-      .every(particle => p5.Vector.dist(point, particle.pos) > distance);
-    if(far) return point;
+function draw() {
+  const ctx = drawingContext, midX = width * 0.5;
+  let connectedCount = 0;
+  for (let i = 0; i < particles.length; i++) if (particles[i].connected) connectedCount++;
+  const extraConnected = Math.max(0, connectedCount - ACTIVE);
+  const connectRatio = clamp(extraConnected / Math.max(1, TOTAL - ACTIVE), 1);
+  connectGrowth += (connectRatio - connectGrowth) * 0.04;
+
+  if (!allAligned && experienceStarted && connectedCount >= TOTAL) {
+    allAligned = true;
+    alignProgress = 0;
+    assignAlignedGrid(true);
   }
-  return randomPoint(padding);
-}
-
-function randomPoint(padding){
-  let edge = margin();
-  let safe = min(padding, min(width, height) * 0.2);
-  return createVector(
-    random(edge + safe, width - edge - safe),
-    random(edge + safe, height - edge - safe)
-  );
-}
-
-function margin(){
-  return min(MARGIN, min(width, height) * 0.12);
-}
-
-function createInitialLinks(){
-  for(let i = 0; i < ACTIVE; i++){
-    for(let j = i + 1; j < ACTIVE; j++){
-      if(floor(i / GROUP_SIZE) !== floor(j / GROUP_SIZE)) continue;
-      if(dist(particles[i].pos.x, particles[i].pos.y, particles[j].pos.x, particles[j].pos.y) > RANGE) continue;
-      particles[i].addLink(particles[j]);
-    }
+  if (allAligned && alignProgress < 1) {
+    alignProgress = Math.min(1, alignProgress + 0.009);
   }
-}
 
-function makeBlocks(){
-  for(let i = 0; i < BLOCKS; i++){
-    let w = random(40, 260);
-    let h = random(12, 70);
-    blocks.push({
-      x: random(width - w),
-      y: random(height - h),
-      w, h,
-      c: paint(random(20, 85)),
-      glitch: paint(random(25, 70)),
-      gx: random(w - 8),
-      gy: random(h - 8),
-      gw: random(8, min(40, w)),
-      gh: random(2, min(8, h))
-    });
-  }
-}
+  const targetFade = Math.pow(clamp(extraConnected / ((TOTAL - ACTIVE) * 0.58), 1), 0.85);
+  rightBgFade += (targetFade - rightBgFade) * 0.045;
 
-// ============================================================
-// DRAW
-// ============================================================
+  const rr = (BG_BLACK_RGB[0] + (BG_BEIGE_RGB[0] - BG_BLACK_RGB[0]) * rightBgFade) | 0;
+  const rg = (BG_BLACK_RGB[1] + (BG_BEIGE_RGB[1] - BG_BLACK_RGB[1]) * rightBgFade) | 0;
+  const rb = (BG_BLACK_RGB[2] + (BG_BEIGE_RGB[2] - BG_BLACK_RGB[2]) * rightBgFade) | 0;
 
-function draw(){
-  background(BACKGROUND);
-  drawMarks();
-  drawBlocks();
+  ctx.fillStyle = BG_BEIGE;
+  ctx.fillRect(0, 0, midX, height);
+  ctx.fillStyle = `rgb(${rr},${rg},${rb})`;
+  ctx.fillRect(midX, 0, width - midX, height);
   drawQuote();
-  particles.forEach(particle => particle.move());
-  if(experienceStarted){
-    particles.forEach(particle => particle.connect());
-  }
-  drawLinks();
-  particles.forEach(particle => particle.show());
-  drawRipples();
-}
 
-function drawMarks(){
-  noStroke();
-  for(let i = 0; i < MARKS; i++){
-    let x = random(width);
-    let y = random(height);
-    let w = random(3, 35);
-    let h = random(2, 12);
-    x = constrain(x, 0, width - w);
-    y = constrain(y, 0, height - h);
-    fill(paint(random(8, 30)));
-    if(random() < 0.7){
-      rect(x, y, w, h);
-    }else{
-      circle(x, y, random(3, 14));
+  for (let i = 0; i < particles.length; i++) particles[i].move();
+  if (experienceStarted) {
+    shapeClock++;
+    if (!allAligned) {
+      grid.rebuild(particles, width, height);
+      for (let i = 0; i < particles.length; i++) particles[i].wasConn = particles[i].connected;
+      for (let i = 0; i < particles.length; i++) {
+        if (particles[i].wasConn) particles[i].connect(grid);
+      }
     }
   }
+  updateAndDrawLinks(ctx);
+  drawParticles(ctx);
 }
 
-function drawBlocks(){
-  noStroke();
-  blocks.forEach(block => {
-    fill(block.c);
-    rect(block.x, block.y, block.w, block.h);
-    if(frameCount % 18 < 5){
-      fill(block.glitch);
-      rect(block.x + block.gx, block.y + block.gy, block.gw, block.gh);
-    }
-  });
-}
-
-function drawLinks(){
-  links.forEach(link => {
-    link.shift.add(link.velocity);
-    link.velocity.mult(0.9);
-    link.shift.mult(0.96);
-    let aX = constrain(link.a.pos.x, 0, width);
-    let aY = constrain(link.a.pos.y, 0, height);
-    let bX = constrain(link.b.pos.x, 0, width);
-    let bY = constrain(link.b.pos.y, 0, height);
-    stroke(link.c);
-    strokeWeight(link.w);
-    line(
-      constrain(aX + link.shift.x, 0, width),
-      constrain(aY + link.shift.y, 0, height),
-      constrain(bX + link.shift.x, 0, width),
-      constrain(bY + link.shift.y, 0, height)
-    );
-  });
-}
-
-function drawRipples(){
-  ripples = ripples.filter(ripple => {
-    ripple.show();
-    ripple.move();
-    return ripple.r < max(width, height);
-  });
-}
-//quote animation
-function drawQuote(){
-  if(frameCount && frameCount % QUOTE_TIME === 0) chooseQuote();
-  let textline = quote;
+function drawQuote() {
+  if (frameCount && frameCount % QUOTE_TIME === 0) chooseQuote();
   push();
   textAlign(CENTER, CENTER);
   textFont(font);
   textSize(size);
-  quoteX = constrain(quoteX, textWidth(textline) / 2 + MARGIN, width - textWidth(textline) / 2 - MARGIN);
-  quoteY = constrain(quoteY, size + MARGIN, height - size - MARGIN);
-  quoteStyle(textline, quoteX, quoteY);
-  drawQuoteGlitch(textline, quoteX, quoteY);
+  const gm = gridMargin(), lw = textWidth(quote), minX = lw / 2 + gm, maxX = width - minX;
+  quoteX = minX >= maxX ? width / 2 : constrain(quoteX, minX, maxX);
+  quoteY = constrain(quoteY, size + gm, height - size - gm);
+  fill(colour);
+  text(quote, quoteX, quoteY);
   pop();
 }
 
-function quoteStyle(textline, x, y){
-  if(effect === 0) return shadow(textline, x, y);
-  if(effect === 1) return offset(textline, x, y);
-  if(effect === 2) return wave(textline, x, y);
-  fill(colour);
-  text(textline, x, y);
+function createBrokenSpans() {
+  const spans = [];
+  for (let cur = rnd(0.08); cur < 0.92; ) {
+    const end = Math.min(1, cur + rnd(0.1, 0.28));
+    if (end - cur > 0.06) spans.push([cur, end]);
+    cur = end + rnd(0.08, 0.2);
+  }
+  return spans.length ? spans : [[0, 0.35], [0.6, 1]];
 }
 
-function shadow(textline, x, y){
-  fill(paint(5));
-  text(textline, x - 4, y);
-  text(textline, x + 4, y);
+function createLinkStyle(baseRgb, opts = null) {
+  const tier = opts?.weightTier, r = Math.random(), pr = Math.random();
+  const weight = tier === "thin" ? rnd(0.8, 1.35)
+    : tier === "medium" ? rnd(1.8, 2.7)
+    : tier === "thick" ? rnd(3.6, 5.4)
+    : r < 0.42 ? rnd(0.8, 1.35) : r < 0.74 ? rnd(1.8, 2.7) : rnd(3.6, 5.4);
+  const pathType = "straight";
+  const patternType = opts?.patternType || (pr < 0.34 ? "dotted" : pr < 0.66 ? "broken" : "solid");
+  const isWeak = typeof opts?.weak === "boolean" ? opts.weak : Math.random() < 0.2;
+
+  return {
+    weight, dotRadius: Math.max(1.15, weight * 0.64), pathType, patternType, isWeak, rgb: baseRgb,
+    cssColor: toRgba(baseRgb, isWeak ? rnd(0.46, 0.62) : rnd(0.78, 1.0)),
+    freq: 2, amp: 0, phase: 0, phaseSpeed: 0, dotStep: rnd(8, 15),
+    spans: patternType === "broken" ? createBrokenSpans() : null
+  };
 }
 
-function offset(textline, x, y){
-  fill(colour);
-  text(textline, x, y);
-  fill(paint(5));
-  text(textline, x + 10, y + 10);
+function createLink(a, b, preset = null) {
+  const linkRgb = Math.random() < 0.5 ? a.rgb : b.rgb;
+  const primary = createLinkStyle(linkRgb, preset);
+  let secondary = null;
+  if (preset ? preset.combo : Math.random() < 0.34) {
+    secondary = createLinkStyle(randomRgb(), {
+      weightTier: primary.weight > 3 ? "thin" : "medium",
+      weak: !primary.isWeak
+    });
+    if (secondary.patternType === primary.patternType) {
+      secondary.patternType = primary.patternType === "dotted" ? "broken" : "dotted";
+      if (secondary.patternType === "broken" && !secondary.spans) secondary.spans = createBrokenSpans();
+    }
+  }
+  return {
+    a, b, primary, secondary, age: 0, evolveAt: rnd(360, 960) | 0,
+    growDelay: preset?.growDelay || 0, growDur: preset?.growDur || 0,
+    flow: !!preset?.flow || Math.random() < 0.16,
+    flowOffset: Math.random(), flowSpeed: rnd(0.005, 0.011) * (Math.random() < 0.5 ? 1 : -1)
+  };
 }
 
-function wave(textline, x, y){
-  fill(colour);
-  let start = x - textWidth(textline) / 2;
-  for(let i = 0; i < textline.length; i++){
-    text(textline[i], start + i * 18, y + sin(frameCount * 0.04 + i) * 15);
+function updateAndDrawLinks(ctx) {
+  if (!links.length) return;
+  ctx.lineCap = ctx.lineJoin = "round";
+  let write = 0;
+  for (let i = 0; i < links.length; i++) {
+    const l = links[i], ax = l.a.pos.x, ay = l.a.pos.y, bx = l.b.pos.x, by = l.b.pos.y;
+    const dx = bx - ax, dy = by - ay, dSq = dx * dx + dy * dy;
+    const isLastLink = l.a.side === l.b.side && (l.a.neighbors.size <= 1 || l.b.neighbors.size <= 1);
+    const keepLifeline = l.a.crossing || l.b.crossing || (isLastLink && dSq <= BREAK_DIST_SQ * 2.25);
+    if (!allAligned && !keepLifeline && dSq > BREAK_DIST_SQ) {
+      l.a.neighbors.delete(l.b.id);
+      l.b.neighbors.delete(l.a.id);
+      continue;
+    }
+    const dist = Math.sqrt(dSq);
+    if (!allAligned && ++l.age % l.evolveAt === 0 && Math.random() < 0.38) {
+      l.primary = createLinkStyle(l.primary.rgb, { weak: dist > BREAK_DIST * 0.78 && Math.random() < 0.5 });
+    }
+    const progress = l.growDur > 0 ? clamp((shapeClock - l.growDelay) / l.growDur, 1) : 1;
+    if (progress > 0) {
+      const flowT = l.flow ? (((frameCount * l.flowSpeed + l.flowOffset) % 1) + 1) % 1 : -1;
+      drawLayer(ctx, l.primary, ax, ay, dx, dy, dist, progress, flowT);
+      if (l.secondary) drawLayer(ctx, l.secondary, ax, ay, dx, dy, dist, progress, -1);
+    }
+    links[write++] = l;
+  }
+  links.length = write;
+}
+
+const squiggleOffset = (s, t, phase) => Math.sin(t * s.freq * Math.PI + phase) * s.amp * Math.sin(t * Math.PI);
+
+function drawLayer(ctx, s, ax, ay, dx, dy, dist, progress = 1, flowT = -1) {
+  if (dist < 1 || progress <= 0) return;
+  const nx = -dy / dist, ny = dx / dist, phase = s.phase + frameCount * s.phaseSpeed;
+
+  if (s.patternType === "dotted") {
+    ctx.fillStyle = s.cssColor;
+    const steps = Math.max(3, (dist / s.dotStep) | 0), r = s.dotRadius;
+    ctx.beginPath();
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      if (t > progress) break;
+      const off = s.pathType === "squiggly" ? squiggleOffset(s, t, phase) : 0;
+      const px = ax + dx * t + nx * off, py = ay + dy * t + ny * off;
+      ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, TAU);
+    }
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = s.cssColor;
+    ctx.lineWidth = s.weight;
+    ctx.beginPath();
+    const spans = s.patternType === "solid" ? [[0, 1]] : s.spans;
+    for (let i = 0; i < spans.length; i++) {
+      const t0 = spans[i][0], t1 = Math.min(spans[i][1], progress);
+      if (t1 <= t0) continue;
+      if (s.pathType === "straight") {
+        ctx.moveTo(ax + dx * t0, ay + dy * t0);
+        ctx.lineTo(ax + dx * t1, ay + dy * t1);
+      } else {
+        const steps = Math.max(4, Math.min(16, (dist * (t1 - t0) / 10) | 0));
+        for (let j = 0; j <= steps; j++) {
+          const t = t0 + ((t1 - t0) * j) / steps, off = squiggleOffset(s, t, phase);
+          const px = ax + dx * t + nx * off, py = ay + dy * t + ny * off;
+          j === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+        }
+      }
+    }
+    ctx.stroke();
+  }
+
+  // Solid flat traveling pulse along active map/network lines.
+  if (flowT >= 0 && flowT <= progress) {
+    const off = s.pathType === "squiggly" ? squiggleOffset(s, flowT, phase) : 0;
+    const fx = ax + dx * flowT + nx * off, fy = ay + dy * flowT + ny * off;
+    const pr = Math.max(2.6, s.weight * 1.15);
+    ctx.fillStyle = toRgba(s.rgb, 1);
+    ctx.beginPath(); ctx.arc(fx, fy, pr, 0, TAU); ctx.fill();
   }
 }
 
-function drawQuoteGlitch(textline, x, y){
-  if(frameCount % 18 > 5) return;
-  for(let i = 0; i < 3; i++){
-    fill(quoteGlitch);
-    text(textline, x + random(-12, 12), y + random(-5, 5));
+function drawRoundedSquare(ctx, cx, cy, r, rot) {
+  const s = r * 0.92, cr = s * 0.42;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rot);
+  ctx.beginPath();
+  ctx.moveTo(-s + cr, -s);
+  ctx.lineTo(s - cr, -s);
+  ctx.quadraticCurveTo(s, -s, s, -s + cr);
+  ctx.lineTo(s, s - cr);
+  ctx.quadraticCurveTo(s, s, s - cr, s);
+  ctx.lineTo(-s + cr, s);
+  ctx.quadraticCurveTo(-s, s, -s, s - cr);
+  ctx.lineTo(-s, -s + cr);
+  ctx.quadraticCurveTo(-s, -s, -s + cr, -s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawRoundedTriangle(ctx, cx, cy, r, rot) {
+  const rad = r * 1.28, round = 0.28;
+  const pts = [0, 1, 2].map(i => {
+    const a = rot - Math.PI / 2 + (TAU * i) / 3;
+    return [cx + Math.cos(a) * rad, cy + Math.sin(a) * rad];
+  });
+  ctx.beginPath();
+  for (let i = 0; i < 3; i++) {
+    const prev = pts[(i + 2) % 3], cur = pts[i], next = pts[(i + 1) % 3];
+    const ax = cur[0] + (prev[0] - cur[0]) * round, ay = cur[1] + (prev[1] - cur[1]) * round;
+    const bx = cur[0] + (next[0] - cur[0]) * round, by = cur[1] + (next[1] - cur[1]) * round;
+    i === 0 ? ctx.moveTo(ax, ay) : ctx.lineTo(ax, ay);
+    ctx.quadraticCurveTo(cur[0], cur[1], bx, by);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawParticles(ctx) {
+  for (let c = 0; c < desatPaletteCss.length; c++) {
+    ctx.fillStyle = desatPaletteCss[c];
+    ctx.beginPath();
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      if (!p.connected || shapeClock < p.revealAt) {
+        if (p.colorIdx === c) {
+          const targetR = p.baseSize * 0.48;
+          p.displayR = p.displayR < 0 ? targetR : p.displayR + (targetR - p.displayR) * 0.09;
+          const r = p.displayR;
+          ctx.moveTo(p.pos.x + r, p.pos.y); ctx.arc(p.pos.x, p.pos.y, r, 0, TAU);
+        }
+      }
+    }
+    ctx.fill();
+  }
+
+  const scale = particleScale();
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i], deg = p.neighbors.size;
+    if (!p.connected || shapeClock < p.revealAt) continue;
+    const bloom = p.revealAt ? clamp((shapeClock - p.revealAt) / 20, 1) : 1;
+    const targetR = (p.baseSize + Math.min(deg, 5) * 1.45) * 0.78 * scale * bloom;
+    p.displayR = p.displayR < 0 ? targetR : p.displayR + (targetR - p.displayR) * 0.09;
+    const r = p.displayR;
+    ctx.fillStyle = p.coreCss;
+    if (p.shape === "square") drawRoundedSquare(ctx, p.pos.x, p.pos.y, r, p.rot);
+    else if (p.shape === "triangle") drawRoundedTriangle(ctx, p.pos.x, p.pos.y, r, p.rot);
+    else { ctx.beginPath(); ctx.arc(p.pos.x, p.pos.y, r, 0, TAU); ctx.fill(); }
   }
 }
-//interaction
-function mousePressed(){
+
+// Particles
+
+function mousePressed(event) {
   resumeAmbience();
-  playMouseSound();
-  ripples.push(new Ripple(mouseX, mouseY));
-  let moved = new Set();
-  particles.forEach(particle => pushParticle(particle, moved));
-  links.forEach(link => pushLink(link, moved));
+  const t = event?.target;
+  if (!experienceStarted || (t?.closest && t.closest("#landing, #info, #panel"))) return;
+  playSfx(mouseSfx);
+
+  if (allAligned) {
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      const dSq = distSq(p.pos.x, p.pos.y, mouseX, mouseY);
+      if (dSq > CLICK_SQ) continue;
+      const d = Math.sqrt(dSq) || 1;
+      const f = (1 - d / CLICK) * FORCE * 1.4;
+      p.vel.x += ((p.pos.x - mouseX) / d) * f;
+      p.vel.y += ((p.pos.y - mouseY) / d) * f;
+    }
+    return;
+  }
+
+  const midX = width * 0.5;
+  const clickedSide = mouseX < midX ? 0 : 1;
+
+  if (clickedSide === 1) {
+    // Normal radial push force on the dark side (never pulls particles backwards to the bright side).
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      if (p.side !== 1 || p.crossing) continue;
+      const dSq = distSq(p.pos.x, p.pos.y, mouseX, mouseY);
+      if (dSq > CLICK_SQ) continue;
+      const d = Math.sqrt(dSq) || 1;
+      const f = (1 - d / CLICK) * FORCE;
+      p.vel.x += ((p.pos.x - mouseX) / d) * f;
+      p.vel.y += ((p.pos.y - mouseY) / d) * f;
+    }
+    return;
+  }
+
+  const candidates = [];
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i];
+    if (p.side !== 0 || p.crossing) continue;
+    candidates.push({ p, dSq: distSq(p.pos.x, p.pos.y, mouseX, mouseY) });
+  }
+  if (!candidates.length) return;
+  candidates.sort((a, b) => a.dSq - b.dSq);
+  const near = candidates.filter(c => c.dSq <= CLICK_SQ).slice(0, 4);
+  const picked = near.length ? near : candidates.filter(c => c.dSq <= 57600).slice(0, 1);
+
+  // Gentle radial ripple on nearby particles that stay on the bright side.
+  const pickedSet = new Set(picked.map(c => c.p));
+  for (let i = 0; i < candidates.length; i++) {
+    const { p, dSq } = candidates[i];
+    if (dSq > CLICK_SQ || pickedSet.has(p)) continue;
+    const d = Math.sqrt(dSq) || 1;
+    const f = (1 - d / CLICK) * FORCE;
+    p.vel.x += ((p.pos.x - mouseX) / d) * f;
+    p.vel.y += ((p.pos.y - mouseY) / d) * f;
+  }
+  if (!picked.length) return;
+
+  // Aim toward isolated desaturated nodes on the dark side so sent particles reach them reliably.
+  const targets = [];
+  for (let i = 0; i < particles.length; i++) {
+    const q = particles[i];
+    if (q.side === 1 && !q.connected) {
+      targets.push({ q, dSq: distSq(q.pos.x, q.pos.y, mouseX, mouseY) });
+    }
+  }
+  targets.sort((a, b) => a.dSq - b.dSq);
+
+  for (let i = 0; i < picked.length; i++) {
+    const p = picked[i].p;
+    const targetNode = targets.length ? targets[i % targets.length].q : null;
+    const anchorX = targetNode ? targetNode.pos.x : width * 0.75;
+    const anchorY = targetNode ? targetNode.pos.y : height * 0.5;
+    p.crossing = true;
+    p.side = 1;
+    p.initialGroup = -1;
+    p.revealAt = 0;
+    p.homing = true;
+    p.homeX = anchorX;
+    p.homeY = anchorY;
+    p.homeFrames = 0;
+    const dx = anchorX - p.pos.x, dy = anchorY - p.pos.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const spd = rnd(2.8, 3.6);
+    const fan = (i - (picked.length - 1) * 0.5) * 0.25;
+    const vx = Math.max(1.4, (dx / dist) * spd);
+    const vy = (dy / dist) * spd + fan + rnd(-0.15, 0.15);
+    p.vel.set(vx, vy);
+  }
 }
 
-function pushParticle(particle, moved){
-  if(moved.has(particle)) return;
-  let distance = dist(mouseX, mouseY, particle.pos.x, particle.pos.y);
-  if(distance <= 0 || distance >= CLICK) return;
-  let force = p5.Vector.sub(particle.pos, createVector(mouseX, mouseY));
-  force.setMag(map(distance, 0, CLICK, FORCE, 0.1));
-  particle.vel.add(force);
-  moved.add(particle);
-}
-
-function pushLink(link, moved){
-  pushParticle(link.a, moved);
-  pushParticle(link.b, moved);
-  let midX = (link.a.pos.x + link.b.pos.x) / 2;
-  let midY = (link.a.pos.y + link.b.pos.y) / 2;
-  let distance = dist(mouseX, mouseY, midX, midY);
-  if(distance <= 0 || distance >= CLICK) return;
-  let force = p5.Vector.sub(createVector(midX, midY), createVector(mouseX, mouseY));
-  force.setMag(map(distance, 0, CLICK, FORCE * 0.8, 0.1));
-  link.velocity.add(force);
-}
-//connection
-function linked(one, two){
-  return links.some(link => link.a === one && link.b === two || link.a === two && link.b === one);
-}
-
-function paint(alpha = 255){
-  let colour = color(random(palette));
-  colour.setAlpha(alpha);
-  return colour;
-}
-//particles
-class Particle{
-  constructor(active){
-    let edge = margin();
-    this.pos = createVector(random(edge, width - edge), random(edge, height - edge));
-    this.vel = p5.Vector.random2D().mult(random(0.1, 0.5));
-    this.id = particles.length;
+class Particle {
+  constructor(active, id = particles.length) {
+    const midX = width * 0.5;
+    this.side = active ? 0 : 1;
+    this.crossing = false;
+    const x = active
+      ? rnd(PADDING, Math.max(PADDING + 4, midX - PADDING))
+      : rnd(Math.min(width - PADDING - 4, midX + PADDING), Math.max(midX + PADDING, width - PADDING));
+    const y = rnd(PADDING, Math.max(PADDING, height - PADDING));
+    const va = rnd(TAU), vs = rnd(0.08, 0.35);
+    this.pos = createVector(x, y);
+    this.prevX = x; this.prevY = y;
+    this.vel = createVector(Math.cos(va) * vs, Math.sin(va) * vs);
+    this.id = id;
     this.isolated = !active;
     this.connected = false;
-    this.initialGroup = active ? floor(this.id / GROUP_SIZE) : -1;
+    this.initialGroup = active ? (this.id / GROUP_SIZE) | 0 : -1;
+    this.maxDegree = Math.random() < 0.18 ? 6 : rnd(3, 6) | 0;
+    this.baseSize = rnd(10, 14.5);
+    this.displayR = -1;
+    this.colorIdx = (Math.random() * ELEMENT_COLORS.length) | 0;
+    this.rgb = ELEMENT_COLORS[this.colorIdx].slice();
+    this.coreCss = toRgba(this.rgb, 1);
     this.shape = "circle";
-    this.size = random(5, 10);
-    this.colour = color("#808080");
+    this.rot = rnd(TAU);
+    this.revealAt = 0;
+    this.homing = false;
+    this.homeX = 0;
+    this.homeY = 0;
+    this.homeFrames = 0;
+    this.nextConnectAt = 0;
+    this.neighbors = new Set();
   }
 
-  activate(){
+  activate() {
+    if (!this.connected) {
+      this.shape = SHAPES[(Math.random() * SHAPES.length) | 0];
+    }
     this.isolated = false;
     this.connected = true;
-    this.shape = random(["circle", "star", "heart"]);
-    this.colour = color(random(palette));
   }
 
-  move(){
+  move() {
+    this.prevX = this.pos.x; this.prevY = this.pos.y;
+    if (allAligned) {
+      const ease = alignProgress * alignProgress * (3 - 2 * alignProgress);
+      const pull = 0.003 + ease * 0.015;
+      const maxSpd = 2.0 + ease * 3.0;
+      let vx = (this.vel.x + (this.targetX - this.pos.x) * pull) * 0.88;
+      let vy = (this.vel.y + (this.targetY - this.pos.y) * pull) * 0.88;
+      const mSq = vx * vx + vy * vy;
+      if (mSq > maxSpd * maxSpd) {
+        const inv = maxSpd / Math.sqrt(mSq);
+        vx *= inv; vy *= inv;
+      }
+      this.vel.set(vx, vy);
+      this.pos.x += vx;
+      this.pos.y += vy;
+      this.rot += (0 - this.rot) * (0.024 + ease * 0.04);
+      return;
+    }
+    const curSq = this.vel.x * this.vel.x + this.vel.y * this.vel.y;
+    const damp = this.crossing || this.homing ? 0.992 : curSq > 0.36 ? 0.986 : 0.995;
+    let vx = this.vel.x * damp;
+    let vy = this.vel.y * damp;
+
+    if (this.homing) {
+      this.homeFrames++;
+      const dx = this.homeX - this.pos.x, dy = this.homeY - this.pos.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 1) {
+        vx += (dx / d) * 0.14;
+        vy += (dy / d) * 0.14;
+      }
+      if ((this.pos.x >= width * 0.5 + 18 && d <= RANGE * 0.65) || this.homeFrames > 260) {
+        this.homing = false;
+      }
+    } else if (this.crossing) {
+      if (this.side === 0 && vx > -0.95) vx -= 0.06;
+      else if (this.side === 1 && vx < 0.95) vx += 0.06;
+    } else if (curSq <= 0.36 && Math.random() < 0.08) {
+      const turn = (Math.random() - 0.5) * 0.36, c = Math.cos(turn), s = Math.sin(turn);
+      [vx, vy] = [vx * c - vy * s, vx * s + vy * c];
+    }
+
+    const mSq = vx * vx + vy * vy;
+    if (mSq > SPEED_SQ) {
+      const inv = SPEED / Math.sqrt(mSq);
+      vx *= inv; vy *= inv;
+    } else if (mSq < 0.015) {
+      const a = rnd(TAU);
+      vx += Math.cos(a) * 0.04; vy += Math.sin(a) * 0.04;
+    }
+    this.vel.set(vx, vy);
+    this.pos.x += vx; this.pos.y += vy;
     this.bounce();
-    this.previous = this.pos.copy();
-    if(this.vel.mag() < 0.15){
-      this.vel.add(p5.Vector.random2D().mult(0.03));
+  }
+
+  // Particle outer size.
+  wallRadius() {
+    const deg = this.neighbors.size;
+    return this.connected ? (this.baseSize + Math.min(deg, 5) * 1.45) * 0.92 * particleScale() : this.baseSize * 0.52;
+  }
+
+  // Keep particles inside their side and bounce back.
+  bounce() {
+    const r = this.wallRadius(), midX = width * 0.5;
+    const maxY = Math.max(r, height - r);
+
+    if (this.side === 0) {
+      const rightWall = Math.max(r, midX - r);
+      if (this.pos.x <= r) { this.pos.x = r; this.vel.x = Math.max(Math.abs(this.vel.x) * 0.9, 0.12); }
+      else if (this.crossing) {
+        if (this.pos.x < rightWall) this.crossing = false;
+      } else if (this.pos.x >= rightWall) {
+        this.pos.x = rightWall;
+        this.vel.x = -Math.max(Math.abs(this.vel.x) * 0.9, 0.12);
+      }
+    } else {
+      const leftWall = Math.min(width - r, midX + r), rightWall = Math.max(leftWall, width - r);
+      if (this.pos.x >= rightWall) { this.pos.x = rightWall; this.vel.x = -Math.max(Math.abs(this.vel.x) * 0.9, 0.12); }
+      else if (this.crossing) {
+        if (this.pos.x > leftWall) this.crossing = false;
+      } else if (this.pos.x <= leftWall) {
+        this.pos.x = leftWall;
+        this.vel.x = Math.max(Math.abs(this.vel.x) * 0.9, 0.12);
+      }
     }
-    this.vel.limit(SPEED);
-    this.vel.mult(0.995);
-    this.pos.add(this.vel);
-    this.bounce();
+
+    if (this.pos.y <= r) { this.pos.y = r; this.vel.y = Math.max(Math.abs(this.vel.y) * 0.9, 0.12); }
+    else if (this.pos.y >= maxY) { this.pos.y = maxY; this.vel.y = -Math.max(Math.abs(this.vel.y) * 0.9, 0.12); }
   }
 
-  bounce(){
-    let minX = margin() + this.size + PADDING;
-    let maxX = width - minX;
-    let minY = margin() + this.size + PADDING;
-    let maxY = height - minY;
-
-    if(this.pos.x <= minX){
-      this.pos.x = minX;
-      this.vel.x = max(abs(this.vel.x), SPEED);
-    }else if(this.pos.x >= maxX){
-      this.pos.x = maxX;
-      this.vel.x = -max(abs(this.vel.x), SPEED);
-    }
-    if(this.pos.y <= minY){
-      this.pos.y = minY;
-      this.vel.y = max(abs(this.vel.y), SPEED);
-    }else if(this.pos.y >= maxY){
-      this.pos.y = maxY;
-      this.vel.y = -max(abs(this.vel.y), SPEED);
-    }
-
-    this.pos.x = constrain(this.pos.x, minX, maxX);
-    this.pos.y = constrain(this.pos.y, minY, maxY);
-  }
-
-  connect(){
-    for(let other of particles){
-      if(!this.canLink(other)) continue;
-      if(!this.touched(other)) continue;
-      this.addLink(other);
-    }
-  }
-
-  touched(other){
-    return min(
-      p5.Vector.dist(this.pos, other.pos),
-      p5.Vector.dist(this.previous, other.pos),
-      p5.Vector.dist(this.pos, other.previous),
-      p5.Vector.dist(this.previous, other.previous)
-    ) <= RANGE;
-  }
-
-  canLink(other){
-    return other !== this && (!this.isolated || !other.isolated) &&
-      (this.connected || other.connected) &&
-      (this.initialGroup < 0 || other.initialGroup < 0 ||
-        this.initialGroup === other.initialGroup) &&
-      !linked(this, other);
-  }
-
-  addLink(other){
-    this.activate();
-    other.activate();
-    links.push({
-      a: this,
-      b: other,
-      c: lerpColor(this.colour, other.colour, 0.5),
-      w: 1.5,
-      shift: createVector(0, 0),
-      velocity: createVector(0, 0)
-    });
-    playTouchSound();
-  }
-
-  show(){
-    push();
-    translate(this.pos.x, this.pos.y);
-    noStroke();
-    fill(this.colour);
-    if(this.shape === "circle") circle(0, 0, this.size);
-    if(this.shape === "star") star(this.size * 0.5, this.size, 5);
-    if(this.shape === "heart") heart(this.size);
-    pop();
+  connect(spatialGrid) {
+    if (this.wasConn) spatialGrid.query(this, tryConnectPair);
   }
 }
-//connected particles shape
-function star(inner, outer, points){
-  beginShape();
-  for(let i = 0; i < points * 2; i++){
-    let angle = PI * i / points;
-    let radius = i % 2 ? inner : outer;
-    vertex(cos(angle) * radius, sin(angle) * radius);
-  }
-  endShape(CLOSE);
-}
 
-function heart(size){
-  beginShape();
-  for(let angle = 0; angle < TWO_PI; angle += 0.1){
-    let x = 16 * pow(sin(angle), 3);
-    let y = -(13 * cos(angle) - 5 * cos(angle * 2) - 2 * cos(angle * 3) - cos(angle * 4));
-    vertex(x * size / 18, y * size / 18);
-  }
-  endShape(CLOSE);
-}
-//ripple animation clicking
-class Ripple{
-  constructor(x, y){
-    this.x = x;
-    this.y = y;
-    this.r = 0;
-  }
+function tryConnectPair(a, b) {
+  const midX = width * 0.5;
+  // Desaturated particles cannot connect with each other; at least one must already have a connection.
+  if (!a.wasConn && !b.wasConn) return;
 
-  move(){
-    this.r += 8;
-  }
+  const bothConnected = a.wasConn && b.wasConn;
+  const capA = bothConnected ? a.maxDegree + 2 : Infinity;
+  const capB = bothConnected ? b.maxDegree + 2 : Infinity;
+  if (
+    a === b || a.side !== b.side ||
+    shapeClock < a.nextConnectAt || shapeClock < b.nextConnectAt ||
+    (a.side === 0 ? a.pos.x >= midX || b.pos.x >= midX : a.pos.x < midX || b.pos.x < midX) ||
+    a.neighbors.size >= capA || b.neighbors.size >= capB ||
+    (a.initialGroup >= 0 && b.initialGroup >= 0 && a.initialGroup !== b.initialGroup) ||
+    a.neighbors.has(b.id)
+  ) return;
 
-  show(){
-    noFill();
-    stroke(paint(40));
-    circle(this.x, this.y, this.r * 2);
-  }
+  const ax = a.pos.x, ay = a.pos.y, bx = b.pos.x, by = b.pos.y;
+  const pax = a.prevX, pay = a.prevY, pbx = b.prevX, pby = b.prevY;
+  if (
+    distSq(ax, ay, bx, by) > RANGE_SQ && distSq(pax, pay, bx, by) > RANGE_SQ &&
+    distSq(ax, ay, pbx, pby) > RANGE_SQ && distSq(pax, pay, pbx, pby) > RANGE_SQ
+  ) return;
+
+  const origin = a.wasConn ? a : b;
+  const target = origin === a ? b : a;
+  const targetWasConn = target.wasConn;
+  a.activate(); b.activate();
+  a.neighbors.add(b.id); b.neighbors.add(a.id);
+  origin.nextConnectAt = shapeClock + 16;
+  target.nextConnectAt = shapeClock + (targetWasConn ? 16 : 30);
+  links.push(createLink(origin, target, { growDelay: shapeClock - 1, growDur: 34 }));
+  playSfx(touchSfx, TOUCH_COOLDOWN);
 }
